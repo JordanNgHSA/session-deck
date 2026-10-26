@@ -45,8 +45,6 @@ const FRAME_MS = 150
 const THIS_COLOR = '#22e4ff'
 // A card's summary: at most this many lines.
 const SUMMARY_LINES = 3
-// Resume is offered for this long after Close all.
-const RESUME_MS = 36 * 60 * 60 * 1000
 // Past this many sessions the big title gives its rows to the cards.
 const BIG_TITLE_MAX = 3
 // A held permission ask: how often it looks for an answer or its tab in
@@ -438,7 +436,8 @@ async function prune($: EngineInterface) {
   const now = await $.clock.now()
   for (const folder of [dir, `${dir}/summaries`]) {
     for (const entry of await $.fs.list(folder).catch(() => [])) {
-      if (entry.kind === 'file' && now - entry.mtimeMs > PRUNE_MS) {
+      // The Close all record stays until the next Close all replaces it.
+      if (entry.kind === 'file' && entry.name !== 'last-closed.json' && now - entry.mtimeMs > PRUNE_MS) {
         await $.process.run(['rm', '-f', `${folder}/${entry.name}`]).catch(() => {})
       }
     }
@@ -1513,9 +1512,10 @@ export const register: Register = on => {
           .then(text => (typeof text === 'string' ? text : ''))
           .catch(() => '')
       : ''
-    // Closed sessions not running again yet, offered for RESUME_MS.
+    // Closed sessions not running again yet, offered until resumed or the
+    // next Close all replaces them.
     const resumable =
-      closed === undefined || closed.resumedAt !== undefined || now - closed.at > RESUME_MS
+      closed === undefined || closed.resumedAt !== undefined
         ? []
         : closed.sessions.filter(one => !sessions.some(running => running.id === one.id))
     const width = Math.max(MIN_CARD, (e.props.bodyColumns ?? e.viewport?.columns ?? 40) - 2 * PAD_X)

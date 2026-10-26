@@ -75,7 +75,7 @@ export type DeckSession = {
   health?: DeckHealth
 }
 
-// ~/.claude/session-deck/last-closed.json: what Close all ended, for Resume
+// ~/.claude/session-deck/last-closed.json: what Close all ended, kept for Resume
 // all to open again; `resumedAt` once it has.
 export type DeckClosed = {
   at: number
