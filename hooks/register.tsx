@@ -87,6 +87,7 @@ type Agent = {
   kind?: string
   sessionId?: string
   name?: string
+  startedAt?: number
   // idle | busy | waiting; with waiting, what for ("permission prompt").
   status?: string
   waitingFor?: string
@@ -145,10 +146,22 @@ async function agents($: EngineInterface) {
   if (ran === undefined || ran.exitCode !== 0) return undefined
   try {
     const list = JSON.parse(ran.stdout) as Agent[]
-    return Array.isArray(list) ? list : undefined
+    return Array.isArray(list) ? onePerSession(list) : undefined
   } catch {
     return undefined
   }
+}
+
+// A session resumed in a second terminal while the first still runs is
+// listed once per process: keep the one started last, so it gets one card.
+function onePerSession(list: Agent[]) {
+  const newest = new Map<string, Agent>()
+  for (const a of list) {
+    if (!a.sessionId) continue
+    const had = newest.get(a.sessionId)
+    if (had === undefined || (a.startedAt ?? 0) >= (had.startedAt ?? 0)) newest.set(a.sessionId, a)
+  }
+  return list.filter(a => !a.sessionId || newest.get(a.sessionId) === a)
 }
 
 // The terminal of each interactive session's process.

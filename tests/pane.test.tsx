@@ -266,3 +266,38 @@ test('Resume opens the closed sessions as tabs, and says how to allow tabs when 
   expect(toasts.at(-1)).toContain('Privacy & Security › Accessibility')
   await ui.unmount()
 })
+
+test('a session open in two terminals gets one card, and the pane still draws', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  const id = 'dddddddd-1111-2222-3333-444444444444'
+  const agents = [
+    { pid: 101, cwd: '/Users/me/site', kind: 'interactive', startedAt: NOW - 60_000, sessionId: id, status: 'idle' },
+    { pid: 202, cwd: '/Users/me/site', kind: 'interactive', startedAt: NOW - 5_000, sessionId: id, status: 'busy' },
+  ]
+  on('process.run', (_, e) => {
+    const stdout =
+      e.argv[0] === 'claude' && e.argv[1] === 'agents'
+        ? JSON.stringify(agents)
+        : e.argv[0] === '/bin/ps'
+          ? '  101 ttys001\n  202 ttys002\n'
+          : ''
+    return { value: { exitCode: 0, stdout, stderr: '' } }
+  })
+  on('fs.write', () => ({ value: undefined }))
+  on('fs.read', () => {
+    throw new Error('ENOENT')
+  })
+  on('env.get', (_, e) => ({ value: { HOME: '/Users/me', TERM_PROGRAM: 'Apple_Terminal' }[e.name] }))
+  on('session.id', () => ({ value: 'cccccccc-1111-2222-3333-444444444444' }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('store.get', () => ({ value: undefined }))
+  on('command.register', () => ({ value: { command: 'sessions' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('fs.list', () => ({ value: [] }))
+  await $.session.start({ cwd: '/Users/me', surface: 'terminal', isInteractive: true })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  // The process started last stands for the session.
+  expect((await ui.find({ type: 'Text', text: /needs you|working|idle/ }))?.text).toBe('1 working')
+  await ui.unmount()
+})
